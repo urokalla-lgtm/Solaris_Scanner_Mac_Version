@@ -1,8 +1,8 @@
-# Tuned for a typical dev Mac: ~16GB host RAM, Docker Desktop ~8GB / 5 CPUs.
-# Per-service mem_limit must fit INSIDE Docker’s RAM — raising Desktop RAM alone does not lift these caps.
-# Lite preset (scanner/sidecar/dashboard): heavy extras OFF by default — main RS grid (RS/mRS/RVOL/W_RSI2/BRK/…)
-# unchanged; breakout page has less detail until you re-enable flags in .env.example / compose.
-# If the VM thrashes: widen DASHBOARD_POLL_INTERVAL_SEC, shrink universe, or `docker compose stop pipeline`.
+# Tuned for a typical dev Mac: ~16GB host RAM, Docker Desktop RAM/CPU set in Desktop (leave host ~½ cores).
+# Per-service `cpus` / `mem_limit` are LIMITS — all containers share Docker’s CPU count; caps reduce storms.
+# Lite preset (scanner/sidecar/dashboard): heavy extras OFF by default — see .env.example / compose.
+# If the VM thrashes: widen DASHBOARD_POLL_INTERVAL_SEC / SIDECAR_LOOP_SLEEP_SEC, or `docker compose stop` extras.
+# Reflex `--env prod` is not the default here — validate in a throwaway compose override before relying on it.
 #
 # Per-service `cpus` / `mem_limit` are enforced by `docker compose` (Compose spec); they cap storms.
 services:
@@ -172,13 +172,14 @@ services:
       - SIDECAR_EMA_STACK_ENABLED=${SIDECAR_EMA_STACK_ENABLED:-0}
       - SIDECAR_MRS_SIGNAL_ENABLED=${SIDECAR_MRS_SIGNAL_ENABLED:-0}
       # Pace the main loop: cycle tags only change on bar close, so sub-second refresh is wasted CPU.
-      - SIDECAR_LOOP_SLEEP_SEC=${SIDECAR_LOOP_SLEEP_SEC:-1.5}
+      # Default raised for quieter fans; override SIDECAR_LOOP_SLEEP_SEC in .env (e.g. 1.5) if you want snappier BRK.
+      - SIDECAR_LOOP_SLEEP_SEC=${SIDECAR_LOOP_SLEEP_SEC:-4.0}
       - SIDECAR_SYNC_WORKERS=${SIDECAR_SYNC_WORKERS:-12}
-      - SIDECAR_MAX_TASKS_PER_LOOP=${SIDECAR_MAX_TASKS_PER_LOOP:-40}
+      - SIDECAR_MAX_TASKS_PER_LOOP=${SIDECAR_MAX_TASKS_PER_LOOP:-32}
       # Udai Pine daily OHLCV refresh cadence (lower = closer to live Pine, higher = less CPU).
-      - UDAI_REFRESH_SEC=${UDAI_REFRESH_SEC:-25}
+      - UDAI_REFRESH_SEC=${UDAI_REFRESH_SEC:-45}
       # Weekly RVCR recompute cache cadence.
-      - MRS_RVCR_WEEKLY_REFRESH_SEC=${MRS_RVCR_WEEKLY_REFRESH_SEC:-35}
+      - MRS_RVCR_WEEKLY_REFRESH_SEC=${MRS_RVCR_WEEKLY_REFRESH_SEC:-60}
     working_dir: /app/stock_scanner_sovereign
     command: ["python3", "sidecar.py"]
     cpus: "2.0"
@@ -193,7 +194,7 @@ services:
       dockerfile: stock_scanner_sovereign/frontend_reflex/Dockerfile
     container_name: sovereign_dashboard
     user: "1000:1000"
-    # Dev Reflex: same proven setup as the original Dockerfile (hot reload; reliable WS + polling in Docker).
+    # Known-good for this project; test `reflex run --env prod` in a clone/override before changing default.
     command: ["reflex", "run", "--env", "dev", "--backend-host", "0.0.0.0", "--loglevel", "info"]
     restart: always
     depends_on:
@@ -278,6 +279,44 @@ services:
     command: ["sh", "/app/stock_scanner_sovereign/scripts/docker_events_fetch_loop.sh"]
     cpus: "0.15"
     mem_limit: 512m
+    networks:
+      - sovereign_net
+
+  # Parquet structural LAST TAG D/W validation once per IST day (default ≥18:45).
+  # Complements pipeline post-EOD hook (TIMING_TRUTH_VALIDATE_AFTER_EOD). Disable: TIMING_TRUTH_VALIDATE_ENABLED=0
+  timing_truth_validate:
+    build:
+      context: .
+      dockerfile: stock_scanner_sovereign/frontend_reflex/Dockerfile
+    container_name: sovereign_timing_truth_validate
+    restart: always
+    user: "1000:1000"
+    depends_on:
+      - db
+    env_file:
+      - ./stock_scanner_sovereign/.env
+    volumes:
+      - ./stock_scanner_sovereign:/app/stock_scanner_sovereign
+      - ./fyers_data_pipeline/data/historical:/app/fyers_data_pipeline/data/historical
+    working_dir: /app/stock_scanner_sovereign
+    environment:
+      - PYTHONUNBUFFERED=1
+      - DB_HOST=db
+      - PYTHONPATH=/app/stock_scanner_sovereign
+      - HOME=/app/stock_scanner_sovereign
+      - PIPELINE_DATA_DIR=/app/fyers_data_pipeline/data/historical
+      - TIMING_TRUTH_VALIDATE_ENABLED=${TIMING_TRUTH_VALIDATE_ENABLED:-1}
+      - TIMING_TRUTH_VALIDATE_LOOP_SEC=${TIMING_TRUTH_VALIDATE_LOOP_SEC:-3600}
+      - TIMING_TRUTH_VALIDATE_IST_HOUR=${TIMING_TRUTH_VALIDATE_IST_HOUR:-18}
+      - TIMING_TRUTH_VALIDATE_IST_MINUTE=${TIMING_TRUTH_VALIDATE_IST_MINUTE:-45}
+      - TIMING_TRUTH_VALIDATE_UNIVERSE_CSV=${TIMING_TRUTH_VALIDATE_UNIVERSE_CSV:-data/nifty500.csv}
+      - TIMING_TRUTH_VALIDATE_STALE_HOURS=${TIMING_TRUTH_VALIDATE_STALE_HOURS:-96}
+      - TIMING_TRUTH_VALIDATE_MAX_STALE_PCT=${TIMING_TRUTH_VALIDATE_MAX_STALE_PCT:--1}
+      - TIMING_TRUTH_VALIDATE_FAIL_ON_MISSING=${TIMING_TRUTH_VALIDATE_FAIL_ON_MISSING:-1}
+      - TIMING_TRUTH_VALIDATE_FAIL_ON_IDEMPOTENT=${TIMING_TRUTH_VALIDATE_FAIL_ON_IDEMPOTENT:-1}
+    command: ["sh", "/app/stock_scanner_sovereign/scripts/docker_timing_truth_validate_loop.sh"]
+    cpus: "0.25"
+    mem_limit: 768m
     networks:
       - sovereign_net
 

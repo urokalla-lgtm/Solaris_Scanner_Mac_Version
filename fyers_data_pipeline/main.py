@@ -99,6 +99,85 @@ def _monthly_rsi2_snapshot_script_path() -> str | None:
     return None
 
 
+def _stock_scanner_root_for_scripts() -> str | None:
+    """Mounted scanner tree (pipeline compose) or sibling checkout on the host."""
+    candidates = (
+        "/workspace_stock_scanner",
+        os.path.join(_ROOT, "stock_scanner_sovereign"),
+        os.path.join(os.path.dirname(_ROOT), "stock_scanner_sovereign"),
+    )
+    for p in candidates:
+        sp = os.path.join(p, "scripts", "validate_timing_truth_sources.py")
+        if os.path.isfile(sp):
+            return os.path.abspath(p)
+    return None
+
+
+def _run_timing_truth_validate_after_eod() -> None:
+    """Parquet-only LAST TAG D/W structural check; logs outcome, never blocks EOD flags."""
+    if os.getenv("TIMING_TRUTH_VALIDATE_AFTER_EOD", "1").strip().lower() in ("0", "false", "no"):
+        return
+    root = _stock_scanner_root_for_scripts()
+    if not root:
+        logger.warning("TIMING_TRUTH_VALIDATE: stock_scanner_sovereign not found; skip")
+        return
+    scr = os.path.join(root, "scripts", "validate_timing_truth_sources.py")
+    csv_rel = os.getenv("TIMING_TRUTH_VALIDATE_UNIVERSE_CSV", "data/nifty500.csv")
+    uni = csv_rel if os.path.isabs(csv_rel) else os.path.join(root, csv_rel)
+    out_json = os.path.join(root, "data", ".timing_truth_validation.json")
+    env = os.environ.copy()
+    env["PYTHONPATH"] = root
+    cmd = [
+        sys.executable,
+        scr,
+        "--universe-csv",
+        uni,
+        "--output-json",
+        out_json,
+        "--stale-hours",
+        os.getenv("TIMING_TRUTH_VALIDATE_STALE_HOURS", "96").strip(),
+    ]
+    ms = os.getenv("TIMING_TRUTH_VALIDATE_MAX_STALE_PCT", "").strip()
+    if ms:
+        try:
+            if float(ms) >= 0.0:
+                cmd.extend(["--max-stale-pct", ms])
+        except ValueError:
+            logger.warning("TIMING_TRUTH_VALIDATE: invalid TIMING_TRUTH_VALIDATE_MAX_STALE_PCT=%r", ms)
+    if os.getenv("TIMING_TRUTH_VALIDATE_FAIL_ON_MISSING", "1").strip().lower() not in ("0", "false", "no"):
+        cmd.append("--fail-on-missing-parquet")
+    if os.getenv("TIMING_TRUTH_VALIDATE_FAIL_ON_IDEMPOTENT", "1").strip().lower() not in ("0", "false", "no"):
+        cmd.append("--fail-on-idempotent")
+    try:
+        to = int(os.getenv("TIMING_TRUTH_VALIDATE_TIMEOUT_SEC", "1200"))
+    except ValueError:
+        to = 1200
+    try:
+        logger.info("📋 [Scheduler] validate_timing_truth_sources.py (parquet LAST TAG D/W)...")
+        r = subprocess.run(
+            cmd,
+            cwd=root,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=max(60, to),
+        )
+        tail = (r.stdout or "")[-6000:]
+        if r.returncode == 0:
+            logger.info("✅ TIMING_TRUTH_VALIDATE ok\n%s", tail[-3500:] if tail else "")
+        else:
+            logger.error(
+                "❌ TIMING_TRUTH_VALIDATE exit=%s\nstdout:\n%s\nstderr:\n%s",
+                r.returncode,
+                tail,
+                (r.stderr or "")[-4000:],
+            )
+    except subprocess.TimeoutExpired:
+        logger.error("TIMING_TRUTH_VALIDATE: timeout after %ss", to)
+    except Exception:
+        logger.exception("TIMING_TRUTH_VALIDATE: subprocess failed")
+
+
 def _token_mtime_hours() -> float | None:
     """Age of the access token file in hours (None if missing)."""
     path = os.getenv("FYERS_ACCESS_TOKEN_PATH") or os.path.join(
@@ -202,6 +281,7 @@ def main_loop():
                     _mark_eod_attempt_today(today_ist_date.isoformat())
                     if ok or "EOD_SYNC_RESULT ok=" in stdout:
                         _write_date_flag(".eod_last_ok_date", today_ist_date.isoformat())
+                        _run_timing_truth_validate_after_eod()
     except Exception as e:
         logger.exception("Startup catch-up failed: %s", e)
 
@@ -269,6 +349,7 @@ def main_loop():
                                 _write_date_flag(".eod_last_ok_date", today_str)
                                 last_token_skip_ts = 0.0
                                 last_token_skip_mtime = 0.0
+                                _run_timing_truth_validate_after_eod()
 
             # JOB 1b: Monthly RSI2 snapshot (DBeaver / Excel) — own IST clock, default 15:00 pre-close; not tied to EOD
             snap_enabled = os.getenv(

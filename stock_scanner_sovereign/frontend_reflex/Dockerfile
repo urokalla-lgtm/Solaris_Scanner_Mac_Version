@@ -39,5 +39,5 @@ RUN reflex init
 # Expose ports
 EXPOSE 3000 8000
 
-# Default matches compose: dev in Docker is the known-good Reflex mode for this project.
+# Default matches compose. Switch to prod only after you verify `reflex run --env prod` in your environment.
 CMD ["reflex", "run", "--env", "dev", "--backend-host", "0.0.0.0", "--loglevel", "info"]

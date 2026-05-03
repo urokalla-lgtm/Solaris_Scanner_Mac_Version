@@ -285,6 +285,10 @@ def breakout_timing_weekly_data_grid():
             color="white",
         ),
         rx.table.column_header_cell(
+            rx.text("LIVE_STRUCT_W", color="#00E5FF", font_size="11px"),
+            color="white",
+        ),
+        rx.table.column_header_cell(
             rx.hstack(
                 rx.text("SINCE BRK % (W)", color="#00E5FF", font_size="11px"),
                 rx.text(S.pct_live_w_sort_arrow, color="#00E5FF", font_size="10px"),
@@ -342,7 +346,7 @@ def breakout_timing_weekly_data_grid():
                 ),
                 rx.table.cell(
                     rx.text(
-                        f"{r.get('last_tag_w', '—')} / {r.get('timing_last_tag_w', '—')}",
+                        r.get("last_tag_w", "—"),
                         color=r.get("last_tag_color_w", "#888888"),
                     ),
                     font_size="11px",
@@ -350,6 +354,14 @@ def breakout_timing_weekly_data_grid():
                 ),
                 rx.table.cell(
                     rx.text(r.get("timing_last_event_dt_w", "—"), color="#E0E0E0", font_size="10px"),
+                    padding_y="0",
+                ),
+                rx.table.cell(
+                    rx.text(
+                        r.get("live_struct_w", "—"),
+                        color="#A5D6A7" if str(r.get("live_struct_w", "")).strip() else "#666666",
+                        font_size="10px",
+                    ),
                     padding_y="0",
                 ),
                 rx.table.cell(

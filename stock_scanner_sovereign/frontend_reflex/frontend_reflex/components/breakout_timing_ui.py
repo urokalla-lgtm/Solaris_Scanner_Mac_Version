@@ -342,7 +342,7 @@ def breakout_timing_daily_sidebar():
 
 
 def breakout_timing_weekly_sidebar():
-    timing_opts = ["ALL", "SUSTAINED_W", "E_TIMING", "E_SUSTAINED", "W_BRK"]
+    timing_opts = ["ALL", "LIVE_STRUCT_ONLY", "SUSTAINED_W", "E_TIMING", "E_SUSTAINED", "W_BRK"]
     return rx.vstack(
         rx.text("TACTICAL / UNIVERSE", size="1", color="#D1D1D1", font_weight="bold", padding="10px 15px"),
         rx.box(

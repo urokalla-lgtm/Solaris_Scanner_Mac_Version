@@ -32,7 +32,7 @@ def _col_style(width: str, ellipsis: bool = True) -> dict:
 
 # Fixed widths for every column (table-layout:fixed). Percentages sum to 100% so no stray “air” in one column.
 _COL = {
-    "ticker": _col_style("16%"),
+    "ticker": _col_style("33%"),
     "price": _col_style("6%"),
     "chg": _col_style("4%"),
     "rt": _col_style("5%"),
@@ -40,13 +40,11 @@ _COL = {
     "wmrs": _col_style("6%"),
     "prev": _col_style("6%"),
     "dmrs": _col_style("6%"),
-    "rvol": _col_style("6%"),
-    "wrsi2": _col_style("6%"),
-    "ad": _col_style("5%"),
+    "rvol": _col_style("5%"),
+    "wrsi2": _col_style("5%"),
+    "ad": _col_style("4%"),
     "prf": _col_style("4%"),
-    "cross_age": _col_style("7%"),
-    "cross_from_neg": _col_style("8%"),
-    "status": _col_style("10%"),
+    "status": _col_style("11%"),
 }
 
 
@@ -94,17 +92,6 @@ def data_grid():
                     size="1",
                     width="80px",
                 ),
-                rx.select(
-                    ["ALL", "HAS", "LE7", "LE30", "LE90", "UNK"],
-                    value=State.filter_cross_age,
-                    on_change=State.set_filter_cross_age,
-                    color="white",
-                    bg="#111111",
-                    border="1px solid #333",
-                    size="1",
-                    width="92px",
-                    title="RS_0_CROSS_AGE: HAS=known age | LE7/30/90=max calendar days | UNK=— only",
-                ),
                 rx.text("SORT", font_size="10px", color="#888888", align_self="center"),
                 rx.select(
                     [
@@ -121,7 +108,6 @@ def data_grid():
                         "Ticker",
                         "Status",
                         "Profile",
-                        "RS_0_CROSS_AGE",
                     ],
                     value=State.grid_sort_field_select_label,
                     on_change=State.set_grid_sort_field,
@@ -336,23 +322,6 @@ def data_grid():
                     ),
                     rx.table.column_header_cell(
                         rx.hstack(
-                            rx.text("RS_0_CROSS_AGE", color="white"),
-                            rx.text(State.grid_sort_arrow_cross_age, color="#FFB000", font_size="9px"),
-                            spacing="1",
-                            align_items="center",
-                            cursor="pointer",
-                            on_click=lambda: State.toggle_grid_sort("zero_cross_age_days"),
-                        ),
-                        **_TH,
-                        **_COL["cross_age"],
-                    ),
-                    rx.table.column_header_cell(
-                        rx.text("FROM<0_DAYS", color="white"),
-                        **_TH,
-                        **_COL["cross_from_neg"],
-                    ),
-                    rx.table.column_header_cell(
-                        rx.hstack(
                             rx.text("STATUS", color="white"),
                             rx.text(State.grid_sort_arrow_status, color="#FFB000", font_size="9px"),
                             spacing="1",
@@ -529,45 +498,17 @@ def data_grid():
                         ),
                         rx.table.cell(
                             rx.text(
-                                r["zero_cross_age"],
-                                color="#888888",
-                                title="Age since weekly mRS crossed above 0",
-                            ),
-                            **_TD,
-                            **_COL["cross_age"],
-                        ),
-                        rx.table.cell(
-                            rx.text(
-                                r["zero_cross_from_neg_str"],
-                                color="#888888",
-                                title="Days spent below 0 before the latest cross-up",
-                            ),
-                            **_TD,
-                            **_COL["cross_from_neg"],
-                        ),
-                        rx.table.cell(
-                            rx.hstack(
-                                rx.text(
-                                    r["status"],
-                                    title=r["status"],
-                                    color=rx.cond(
-                                        r["status"] == "BUY NOW",
-                                        "#00FF00",
-                                        rx.cond(
-                                            r["status"] == "TRENDING",
-                                            "#88FFAA",
-                                            rx.cond(r["status"] == "NOT TRENDING", "#FF6666", "#D1D1D1"),
-                                        ),
+                                r["status"],
+                                title=r["status"],
+                                color=rx.cond(
+                                    r["status"] == "BUY NOW",
+                                    "#00FF00",
+                                    rx.cond(
+                                        r["status"] == "TRENDING",
+                                        "#88FFAA",
+                                        rx.cond(r["status"] == "NOT TRENDING", "#FF6666", "#D1D1D1"),
                                     ),
                                 ),
-                                rx.text(
-                                    rx.cond(r["zero_cross_age"] == "—", "", r["zero_cross_age"]),
-                                    color="#888888",
-                                    font_size="10px",
-                                    title="Age since last mRS crossed above 0",
-                                ),
-                                spacing="1",
-                                align_items="center",
                             ),
                             **_TD,
                             **_COL["status"],

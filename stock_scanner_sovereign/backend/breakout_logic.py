@@ -2351,6 +2351,29 @@ def format_ui_row(d):
     else:
         _lsd_color = "#D1D1D1"
 
+    _lsw_raw = str(d.get("live_struct_w") or "").strip()
+    if not _lsw_raw:
+        _lsw_latch = str(d.get("lsw_latch") or "").strip()
+        if _lsw_latch.upper().startswith("B:"):
+            _n = _lsw_latch.split(":", 1)[1].strip()
+            if _n.isdigit():
+                _lsw_raw = f"B{_n}_Breakout_Live_Watch"
+        elif _lsw_latch.upper().startswith("E:"):
+            _tag = _lsw_latch.split(":", 1)[1].strip().upper()
+            if _tag:
+                _lsw_raw = f"{_tag}_Live_Watch"
+    _lsw_ui = _lsw_raw if _lsw_raw else "—"
+    if "_failed_on_" in _lsw_raw:
+        _lsw_color = "#FF6666"
+    elif "_Live_Watch" in _lsw_raw:
+        _lsw_color = "#FFB000"
+    elif "(" in _lsw_raw and "_Confirmed" in _lsw_raw:
+        _lsw_color = "#00E5FF"
+    elif "_Confirmed" in _lsw_raw:
+        _lsw_color = "#00FF00"
+    else:
+        _lsw_color = "#D1D1D1"
+
     d.update({
         'symbol': ui_s, 'chp': f"{chp:+.2f}%", 'chp_color': chp_color,
         'rs_rating': rs_rating_ui, 'rs_rating_color': rs_rating_color,
@@ -2404,6 +2427,8 @@ def format_ui_row(d):
         'last_tag': str(d.get("last_tag") or "—"),
         'live_struct_d': _lsd_ui,
         'live_struct_d_color': _lsd_color,
+        'live_struct_w': _lsw_ui,
+        'live_struct_w_color': _lsw_color,
         'b_count': int(d.get("b_count", 0) or 0),
         'e9t_count': int(d.get("e9t_count", 0) or 0),
         'e21c_count': int(d.get("e21c_count", 0) or 0),

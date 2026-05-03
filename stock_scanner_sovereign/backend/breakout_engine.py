@@ -6,6 +6,7 @@ from utils.ring_buffer import RingBuffer
 from config.settings import Settings
 
 from .live_struct_d import update_live_struct_d_row
+from .live_struct_w import update_live_struct_w_row
 from .database import DatabaseManager; from utils.constants import BENCHMARK_MAP, SIGNAL_DTYPE
 from .breakout_logic import (
     TAG_ET9_WAIT_F21C,
@@ -54,6 +55,16 @@ _TIMING_SNAPSHOT_FIELDS = (
     "lsd_eod_key",
     "lsd_prev_ltp",
     "lsd_sticky_confirmed",
+    # LIVE_STRUCT_W (weekly live structural ledger vs last_tag_w).
+    "live_struct_w",
+    "lsw_latch",
+    "lsw_iso_week",
+    "lsw_ge9",
+    "lsw_e9ct_touch",
+    "lsw_under9_streak",
+    "lsw_eod_key",
+    "lsw_prev_ltp",
+    "lsw_sticky_confirmed",
 )
 
 
@@ -704,6 +715,8 @@ class BreakoutScanner:
             _need_cycle_replay = _cv < CYCLE_REPLAY_VERSION
             _tag_u = str(lt).strip().upper()
             _timing_u = str(d.get("timing_last_tag") or "").strip().upper()
+            _tag_w_u = str(ltw).strip().upper()
+            _timing_w_u = str(d.get("timing_last_tag_w") or "").strip().upper()
             _core_inconsistent = (
                 _tag_u not in ("", "—", "RST")
                 and int(d.get("cycle_state") or 0) == 0
@@ -722,7 +735,28 @@ class BreakoutScanner:
                 and int(d.get("e21c_count") or 0) == 0
             ):
                 _core_inconsistent = True
+            _weekly_core_inconsistent = (
+                _tag_w_u not in ("", "—", "RST")
+                and int(d.get("cycle_state_w") or 0) == 0
+                and int(d.get("b_count_w") or 0) == 0
+                and int(d.get("e9t_count_w") or 0) == 0
+                and int(d.get("e21c_count_w") or 0) == 0
+            )
+            # Weekly counterpart: if LAST TAG W is stuck at RST while timing already progressed (CB*),
+            # force a replay from daily parquet -> weekly collapse. Weekly close semantics remain
+            # controlled inside _update_minimal_cycle_state_weekly (last closed Friday bar).
+            if (
+                _tag_w_u == "RST"
+                and _timing_w_u.startswith("CB")
+                and int(d.get("cycle_state_w") or 0) == 0
+                and int(d.get("b_count_w") or 0) == 0
+                and int(d.get("e9t_count_w") or 0) == 0
+                and int(d.get("e21c_count_w") or 0) == 0
+            ):
+                _weekly_core_inconsistent = True
             if _core_inconsistent:
+                _need_cycle_replay = True
+            if _weekly_core_inconsistent:
                 _need_cycle_replay = True
             # Persist used to omit brk_b_anchor_level(_w); rows could have tags + brk_lvl(_w) but
             # anchor 0 → SINCE BRK % fell back to rolling Donchian (~2%) instead of fixed B (~12%).
@@ -930,6 +964,12 @@ class BreakoutScanner:
                             hv = buf.get_ordered_view() if buf is not None else None
                             don_win = max(2, int(self.params.get("pivot_high_window", 10)))
                             update_live_struct_d_row(d, hv, don_win, _now_ist)
+                        elif _clock_tf == "weekly":
+                            sym = str(d.get("symbol") or "")
+                            buf = self.buffers.get(sym)
+                            hv = buf.get_ordered_view() if buf is not None else None
+                            don_win = max(2, int(self.params.get("pivot_high_window", 10)))
+                            update_live_struct_w_row(d, hv, don_win, _now_ist)
                     except Exception:
                         pass
                     _qts = d.pop("_shm_quote_ts", None)
@@ -1029,7 +1069,10 @@ class BreakoutScanner:
         if tf == "LIVE":
             data = [d for d in data if _timing_live_daily(d, _today_iso)]
         elif tf in ("LIVE_STRUCT_ONLY", "LIVE_STRUCT", "LSD"):
-            data = [d for d in data if str(d.get("live_struct_d") or "").strip()]
+            if _clock_tf == "weekly":
+                data = [d for d in data if str(d.get("live_struct_w") or "").strip()]
+            else:
+                data = [d for d in data if str(d.get("live_struct_d") or "").strip()]
         elif tf == "SUSTAINED":
             data = [d for d in data if _timing_sustained_daily(d, _today_iso)]
         elif tf in ("SUSTAINED_W", "W_SUSTAINED"):

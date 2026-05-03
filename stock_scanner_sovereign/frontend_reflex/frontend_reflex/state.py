@@ -49,7 +49,6 @@ class State(rx.State):
     benchmark_name, benchmark, status_message = "Nifty 50", "NSE:NIFTY50-INDEX", "Ready"
     result_count, current_page, page_size, total_pages = 0, 1, 50, 1
     search_query, filter_profile, filter_status, filter_mrs, filter_rv = "", "ALL", "ALL", "ALL", "ALL"
-    filter_cross_age: str = "ALL"
     filter_mrs_rcvr: str = "ALL"
     grid_sort_key: str = "rs_rating"
     grid_sort_desc: bool = True
@@ -66,7 +65,15 @@ class State(rx.State):
                 self.benchmark_name = "Nifty 50"
                 self.benchmark = DASHBOARD_BENCHMARK_MAP["Nifty 50"]
                 need_bench_update = True
-            if self.grid_sort_key in ("canslim_score", "cs", "canslim", "brk_lvl"):
+            if self.grid_sort_key in (
+                "canslim_score",
+                "cs",
+                "canslim",
+                "brk_lvl",
+                "zero_cross_age_days",
+                "zero_cross_age",
+                "wmrs0_tr_sort",
+            ):
                 self.grid_sort_key = "rs_rating"
         if need_bench_update:
             async with self:
@@ -77,7 +84,6 @@ class State(rx.State):
         # Breakout engine syncs when opening /breakout (avoid heavy reset + races from main page).
         self.universe, self.current_page = u, 1
         self.filter_mrs_rcvr = "ALL"
-        self.filter_cross_age = "ALL"
         get_scanner(universe=u)
 
     def set_dashboard_sector(self, v: str):
@@ -112,7 +118,6 @@ class State(rx.State):
             "filter_status": self.filter_status,
             "filter_mrs": self.filter_mrs,
             "filter_rv": self.filter_rv,
-            "filter_cross_age": self.filter_cross_age,
             "filter_mrs_rcvr": self.filter_mrs_rcvr,
             "search_query": self.search_query,
         }
@@ -130,15 +135,21 @@ class State(rx.State):
         loaded = self._main_profile_prefs_dict().get(p)
         if isinstance(loaded, dict):
             sk = str(loaded.get("sort_key", "rs_rating"))
-            if sk in ("canslim_score", "cs", "canslim", "brk_lvl"):
+            if sk in (
+                "canslim_score",
+                "cs",
+                "canslim",
+                "brk_lvl",
+                "zero_cross_age_days",
+                "zero_cross_age",
+                "wmrs0_tr_sort",
+            ):
                 sk = "rs_rating"
             self.grid_sort_key = sk
             self.grid_sort_desc = bool(loaded.get("sort_desc", True))
             self.filter_status = str(loaded.get("filter_status", "ALL"))
             self.filter_mrs = str(loaded.get("filter_mrs", "ALL"))
             self.filter_rv = str(loaded.get("filter_rv", "ALL"))
-            fca = str(loaded.get("filter_cross_age", "ALL")).strip().upper()
-            self.filter_cross_age = fca if fca in ("ALL", "HAS", "LE7", "LE30", "LE90", "UNK") else "ALL"
             fmr = str(loaded.get("filter_mrs_rcvr", "ALL"))
             self.filter_mrs_rcvr = fmr if fmr in ("ALL", "BELOW0_RISING") else "ALL"
             self.search_query = str(loaded.get("search_query", ""))
@@ -148,7 +159,6 @@ class State(rx.State):
             self.filter_status = "ALL"
             self.filter_mrs = "ALL"
             self.filter_rv = "ALL"
-            self.filter_cross_age = "ALL"
             self.filter_mrs_rcvr = "ALL"
             self.search_query = ""
         self.current_page = 1
@@ -156,11 +166,6 @@ class State(rx.State):
     def set_filter_status(self, v): self.filter_status, self.current_page = v, 1
     def set_filter_mrs(self, v): self.filter_mrs, self.current_page = v, 1
     def set_filter_rv(self, v): self.filter_rv, self.current_page = v, 1
-
-    def set_filter_cross_age(self, v: str):
-        s = str(v or "ALL").strip().upper()
-        self.filter_cross_age = s if s in ("ALL", "HAS", "LE7", "LE30", "LE90", "UNK") else "ALL"
-        self.current_page = 1
 
     def set_filter_mrs_rcvr(self, v):
         s = (v or "ALL").strip()
@@ -191,7 +196,6 @@ class State(rx.State):
             "Status": "status",
             "Profile": "profile",
             "A/D": "ad_grade",
-            "RS_0_CROSS_AGE": "zero_cross_age_days",
         }
         key = m.get(str(label or "").strip(), "rs_rating")
         if self.grid_sort_key == key:
@@ -285,12 +289,6 @@ class State(rx.State):
         return "▼" if self.grid_sort_desc else "▲"
 
     @rx.var
-    def grid_sort_arrow_cross_age(self) -> str:
-        if self.grid_sort_key != "zero_cross_age_days":
-            return ""
-        return "▼" if self.grid_sort_desc else "▲"
-
-    @rx.var
     def grid_sort_field_select_label(self) -> str:
         rev = {
             "rs_rating": "RS",
@@ -306,7 +304,6 @@ class State(rx.State):
             "status": "Status",
             "profile": "Profile",
             "ad_grade": "A/D",
-            "zero_cross_age_days": "RS_0_CROSS_AGE",
         }
         return rev.get(self.grid_sort_key, "RS")
 

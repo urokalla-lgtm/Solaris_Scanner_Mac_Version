@@ -54,6 +54,17 @@ class Settings:
     BREAKOUT_TIMING_EOD_PARQUET_REFRESH_IST_MINUTE = int(
         os.getenv("BREAKOUT_TIMING_EOD_PARQUET_REFRESH_IST_MINUTE", "30")
     )
+    # LIVE_STRUCT_W reconciliation gate: same truth-source principle as daily, but weekly.
+    # Confirm/fail weekly live watches only after Friday post-session sync window.
+    LIVE_STRUCT_W_FRIDAY_RECONCILE_ENABLED = os.getenv(
+        "LIVE_STRUCT_W_FRIDAY_RECONCILE_ENABLED", "1"
+    ).strip().lower() in ("1", "true", "yes")
+    LIVE_STRUCT_W_FRIDAY_RECONCILE_IST_HOUR = int(
+        os.getenv("LIVE_STRUCT_W_FRIDAY_RECONCILE_IST_HOUR", "17")
+    )
+    LIVE_STRUCT_W_FRIDAY_RECONCILE_IST_MINUTE = int(
+        os.getenv("LIVE_STRUCT_W_FRIDAY_RECONCILE_IST_MINUTE", "0")
+    )
 
     # Sidecar CPU: main breakout loop sleeps this long between full universe passes (default 0.5s was heavy on laptops).
     SIDECAR_LOOP_SLEEP_SEC = float(os.getenv("SIDECAR_LOOP_SLEEP_SEC", "0.5"))
