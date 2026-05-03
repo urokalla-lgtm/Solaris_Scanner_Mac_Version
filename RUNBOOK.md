@@ -1,6 +1,6 @@
 # RS_PROJECT — run book (short)
 
-Use this to bring the stack up **predictably**. Deep troubleshooting lives in `stock_scanner_sovereign/docs/OPERATIONS_SOP.md`.
+Use this to bring the stack up **predictably**. Deep troubleshooting lives in `stock_scanner_sovereign/docs/OPERATIONS_SOP.md`. **Architecture and design** (containers, data flow, components): `docs/ARCHITECTURE.md`.
 
 **Repo root:** `RS_PROJECT` (where `docker-compose.yml` lives).
 
